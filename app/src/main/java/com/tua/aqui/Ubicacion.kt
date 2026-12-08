@@ -98,11 +98,16 @@ fun abrirConOtraApp(ctx: Context, p: Punto) {
     }
 }
 
-fun compartir(ctx: Context, p: Punto) {
+fun compartir(ctx: Context, p: Punto) =
+    compartirUbicacion(ctx, p.nombre.ifBlank { p.tipo.etiqueta }, p.lat, p.lng, p.nota)
+
+/** Comparte nombre, nota y los enlaces de Google Maps y Waze. */
+fun compartirUbicacion(ctx: Context, nombre: String, lat: Double, lng: Double, nota: String = "") {
     val texto = buildString {
-        append(p.nombre.ifBlank { p.tipo.etiqueta })
-        if (p.nota.isNotBlank()) append("\n").append(p.nota)
-        append("\nhttps://www.google.com/maps/search/?api=1&query=${p.lat},${p.lng}")
+        append(nombre)
+        if (nota.isNotBlank()) append("\n").append(nota)
+        append("\n\nGoogle Maps: https://www.google.com/maps/search/?api=1&query=$lat,$lng")
+        append("\nWaze: https://waze.com/ul?ll=$lat,$lng&navigate=yes")
     }
     val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, texto)
     ctx.startActivity(Intent.createChooser(i, "Compartir ubicación").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -1,7 +1,9 @@
 package com.tua.aqui
 
 import android.Manifest
+import android.content.Intent
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -23,19 +25,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 
 class MainActivity : ComponentActivity() {
+    /** Ubicación que otra app nos mandó y que aún no se ha procesado. */
+    private var recibido by mutableStateOf<Intent?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         MapLibre.getInstance(this)
         enableEdgeToEdge()
+        if (savedInstanceState == null) recibido = intent.takeIf { esUbicacion(it) }
         setContent {
             MaterialTheme(colorScheme = temaOscuro) {
-                App(lifecycle)
+                App(lifecycle, recibido, onRecibidoAtendido = { recibido = null })
             }
         }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (esUbicacion(intent)) recibido = intent
+    }
+
+    private fun esUbicacion(i: Intent?) =
+        i?.action == Intent.ACTION_VIEW || i?.action == Intent.ACTION_SEND
 }
 
 private val temaOscuro = darkColorScheme(
@@ -59,7 +75,7 @@ private val PERMISOS = arrayOf(
 )
 
 @Composable
-private fun App(lifecycle: Lifecycle) {
+private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () -> Unit) {
     val ctx = LocalContext.current
     val almacen = remember { Almacen(ctx.applicationContext) }
 
@@ -80,6 +96,20 @@ private fun App(lifecycle: Lifecycle) {
     fun alMapa() { while (pila.size > 1) pila.removeAt(pila.lastIndex) }
 
     BackHandler(enabled = pila.size > 1) { volver() }
+
+    // Ubicación compartida desde WhatsApp, Google Maps, Waze o un mensaje
+    LaunchedEffect(recibido) {
+        val i = recibido ?: return@LaunchedEffect
+        val r = withContext(Dispatchers.IO) { analizarRecibido(i) }
+        onRecibidoAtendido() // se limpia al final para no cancelar la búsqueda a medias
+        if (r == null) {
+            Toast.makeText(ctx, "No encontré una ubicación en lo que compartiste", Toast.LENGTH_LONG).show()
+        } else {
+            alMapa()
+            enfocar = Punto(0, Tipo.LUGAR, "", r.lat, r.lng, 0f, "", 0)
+            dialogo = Dialogo(Tipo.LUGAR, fijo = r.lat to r.lng, nombre = r.nombre, recibida = true)
+        }
+    }
 
     Box(Modifier.fillMaxSize()) {
         // El mapa siempre está debajo; las demás pantallas se dibujan encima.

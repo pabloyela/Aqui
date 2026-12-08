@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -50,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import android.widget.Toast
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import org.maplibre.android.camera.CameraPosition
@@ -229,6 +231,16 @@ fun PantallaMapa(
                 if (u != null && m != null) {
                     m.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(u.latitude, u.longitude), 17.0), 600)
                 } else if (!permiso) onPedirPermiso()
+            }
+            BotonRedondo(Icons.Filled.Share, "Compartir dónde estoy") {
+                val u = ubic
+                if (u != null) {
+                    compartirUbicacion(ctx, "Aquí estoy", u.latitude, u.longitude)
+                } else if (!permiso) {
+                    onPedirPermiso()
+                } else {
+                    Toast.makeText(ctx, "Todavía buscando tu ubicación…", Toast.LENGTH_SHORT).show()
+                }
             }
         }
 

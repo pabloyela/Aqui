@@ -35,17 +35,24 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /** Qué se va a guardar: un punto nuevo (con GPS o marcado en el mapa) o editar uno existente. */
-data class Dialogo(val tipo: Tipo, val fijo: Pair<Double, Double>? = null, val editar: Punto? = null)
+data class Dialogo(
+    val tipo: Tipo,
+    val fijo: Pair<Double, Double>? = null,
+    val editar: Punto? = null,
+    val nombre: String? = null,
+    val recibida: Boolean = false,
+)
 
 @Composable
 fun DialogoGuardar(d: Dialogo, ubic: Location?, onCancelar: () -> Unit, onGuardar: (Punto) -> Unit) {
     var tipo by remember { mutableStateOf(d.editar?.tipo ?: d.tipo) }
-    var nombre by remember { mutableStateOf(d.editar?.nombre ?: nombrePorDefecto(d.tipo)) }
+    var nombre by remember { mutableStateOf(d.editar?.nombre ?: d.nombre ?: nombrePorDefecto(d.tipo)) }
     var nota by remember { mutableStateOf(d.editar?.nota ?: "") }
     val usaGps = d.editar == null && d.fijo == null
 
     val titulo = when {
         d.editar != null -> "Editar punto"
+        d.recibida -> "Guardar ubicación recibida"
         d.fijo != null -> "Guardar este sitio"
         tipo == Tipo.CARRO -> "Guardar dónde estacioné"
         else -> "Guardar dónde estoy"
@@ -95,7 +102,7 @@ fun DialogoGuardar(d: Dialogo, ubic: Location?, onCancelar: () -> Unit, onGuarda
                 )
                 when {
                     usaGps -> IndicadorPrecision(ubic)
-                    d.fijo != null -> Text("Sitio marcado en el mapa.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    d.fijo != null -> Text(if (d.recibida) "Ubicación compartida desde otra app." else "Sitio marcado en el mapa.", fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (tipo == Tipo.CARRO && d.editar == null) {
                     Text(
