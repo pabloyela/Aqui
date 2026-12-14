@@ -22,12 +22,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -46,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -93,6 +97,7 @@ fun PantallaMapa(
     onLista: () -> Unit,
     onIrAlCarro: (Long) -> Unit,
     onPedirPermiso: () -> Unit,
+    onAjustes: () -> Unit,
 ) {
     val ctx = LocalContext.current
     val tocar by rememberUpdatedState(onTocarPunto)
@@ -212,16 +217,18 @@ fun PantallaMapa(
     }
 
     val carro = puntos.firstOrNull { it.tipo == Tipo.CARRO }
+    val conf = LocalConfiguration.current
+    val horizontal = conf.screenWidthDp > conf.screenHeightDp
 
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { mapView }, modifier = Modifier.fillMaxSize())
 
-        // Botones de la derecha
+        // Botones redondos: a la derecha en vertical, a la izquierda en horizontal (radio del carro)
         Column(
             Modifier
-                .align(Alignment.TopEnd)
+                .align(if (horizontal) Alignment.TopStart else Alignment.TopEnd)
                 .statusBarsPadding()
-                .padding(top = 12.dp, end = 16.dp),
+                .padding(top = 12.dp, start = 16.dp, end = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             BotonRedondo(Icons.AutoMirrored.Filled.List, "Mis puntos", onLista)
@@ -242,6 +249,7 @@ fun PantallaMapa(
                     Toast.makeText(ctx, "Todavía buscando tu ubicación…", Toast.LENGTH_SHORT).show()
                 }
             }
+            BotonRedondo(Icons.Filled.Settings, "Teléfono y carro", onAjustes)
         }
 
         if (!permiso) {
@@ -250,9 +258,9 @@ fun PantallaMapa(
                 shape = RoundedCornerShape(14.dp),
                 color = Color(0xEE3A1F1F),
                 modifier = Modifier
-                    .align(Alignment.TopStart)
+                    .align(Alignment.TopCenter)
                     .statusBarsPadding()
-                    .padding(start = 16.dp, top = 12.dp, end = 90.dp),
+                    .padding(top = 12.dp, start = 90.dp, end = 90.dp),
             ) {
                 Text(
                     "Sin permiso de ubicación. Toca aquí para darlo.",
@@ -262,20 +270,12 @@ fun PantallaMapa(
             }
         }
 
-        // Botones de abajo
-        Column(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
+        val botonCarro: @Composable (Modifier) -> Unit = { mod ->
             if (carro != null) {
                 val dist = ubic?.distanciaA(carro)
                 Button(
                     onClick = { onIrAlCarro(carro.id) },
-                    modifier = Modifier.fillMaxWidth().height(56.dp),
+                    modifier = mod.height(56.dp),
                     shape = RoundedCornerShape(16.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263238), contentColor = Color.White),
                 ) {
@@ -286,24 +286,28 @@ fun PantallaMapa(
                     )
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick = onEstacione,
-                    modifier = Modifier.weight(1.5f).height(64.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935), contentColor = Color.White),
-                ) {
-                    Text("🚗  Estacioné aquí", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
-                Button(
-                    onClick = onNuevo,
-                    modifier = Modifier.weight(1f).height(64.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                ) {
-                    Text("+ Punto", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                }
+        }
+        val botonEstacione: @Composable (Modifier) -> Unit = { mod ->
+            Button(
+                onClick = onEstacione,
+                modifier = mod.height(64.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE53935), contentColor = Color.White),
+            ) {
+                Text("🚗  Estacioné aquí", fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
+        }
+        val botonPunto: @Composable (Modifier) -> Unit = { mod ->
+            Button(
+                onClick = onNuevo,
+                modifier = mod.height(64.dp),
+                shape = RoundedCornerShape(16.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+            ) {
+                Text("+ Punto", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        val pista: @Composable () -> Unit = {
             if (puntos.isEmpty()) {
                 Surface(shape = RoundedCornerShape(10.dp), color = Color(0xCC1E2228)) {
                     Text(
@@ -314,7 +318,39 @@ fun PantallaMapa(
                     )
                 }
             }
-            Spacer(Modifier.height(0.dp))
+        }
+
+        if (horizontal) {
+            // Radio del carro: panel de botones grandes a la derecha
+            Column(
+                Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(320.dp)
+                    .systemBarsPadding()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                botonCarro(Modifier.fillMaxWidth())
+                botonEstacione(Modifier.fillMaxWidth())
+                botonPunto(Modifier.fillMaxWidth())
+                pista()
+            }
+        } else {
+            Column(
+                Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .navigationBarsPadding()
+                    .padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                botonCarro(Modifier.fillMaxWidth())
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    botonEstacione(Modifier.weight(1.5f))
+                    botonPunto(Modifier.weight(1f))
+                }
+                pista()
+            }
         }
     }
 }

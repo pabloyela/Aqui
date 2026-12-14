@@ -14,6 +14,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -35,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
@@ -86,31 +91,42 @@ fun PantallaBrujula(p: Punto, ubic: Location?, onVolver: () -> Unit) {
         }
     }
 
+    val conf = LocalConfiguration.current
+    val horizontal = conf.screenWidthDp > conf.screenHeightDp
+
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
         Column(Modifier.systemBarsPadding()) {
             BarraSuperior(p.nombre.ifBlank { p.tipo.etiqueta }, onVolver)
-            Column(
-                Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                if (ubic == null) {
-                    Spacer(Modifier.height(80.dp))
-                    Text("Buscando tu ubicación…", fontSize = 22.sp)
-                    return@Column
+            if (ubic == null) {
+                Text("Buscando tu ubicación…", fontSize = 22.sp, modifier = Modifier.padding(32.dp))
+                return@Column
+            }
+
+            val destino = ubic.hacia(p)
+            val distancia = ubic.distanceTo(destino)
+            val rumboDestino = ubic.bearingTo(destino) // respecto al norte verdadero
+            val declinacion = GeomagneticField(
+                ubic.latitude.toFloat(), ubic.longitude.toFloat(),
+                ubic.altitude.toFloat(), System.currentTimeMillis(),
+            ).declination
+            val angulo = rumboDestino - (rumboTelefono + declinacion)
+            val llegaste = distancia <= maxOf(10f, ubic.accuracy)
+
+            val dibujo: @Composable (Modifier) -> Unit = { mod ->
+                Box(mod, contentAlignment = Alignment.Center) {
+                    if (hayBrujula && !llegaste) {
+                        Flecha(angulo)
+                    } else if (llegaste) {
+                        Text(p.tipo.emoji, fontSize = 110.sp)
+                    } else {
+                        Text(
+                            "Este aparato no tiene brújula.\nCamina hacia el ${puntoCardinal(rumboDestino)}.",
+                            textAlign = TextAlign.Center, fontSize = 18.sp,
+                        )
+                    }
                 }
-
-                val destino = ubic.hacia(p)
-                val distancia = ubic.distanceTo(destino)
-                val rumboDestino = ubic.bearingTo(destino) // respecto al norte verdadero
-                val declinacion = GeomagneticField(
-                    ubic.latitude.toFloat(), ubic.longitude.toFloat(),
-                    ubic.altitude.toFloat(), System.currentTimeMillis(),
-                ).declination
-                val angulo = rumboDestino - (rumboTelefono + declinacion)
-                val llegaste = distancia <= maxOf(10f, ubic.accuracy)
-
-                Spacer(Modifier.height(8.dp))
+            }
+            val textos: @Composable () -> Unit = {
                 Text(
                     if (llegaste) "¡Ya llegaste!" else distanciaTexto(distancia),
                     fontSize = 56.sp,
@@ -122,23 +138,9 @@ fun PantallaBrujula(p: Punto, ubic: Location?, onVolver: () -> Unit) {
                     fontSize = 18.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-
-                Box(Modifier.size(290.dp), contentAlignment = Alignment.Center) {
-                    if (hayBrujula && !llegaste) {
-                        Flecha(angulo)
-                    } else if (llegaste) {
-                        Text(p.tipo.emoji, fontSize = 120.sp)
-                    } else {
-                        Text(
-                            "Este teléfono no tiene brújula.\nCamina hacia el ${puntoCardinal(rumboDestino)}.",
-                            textAlign = TextAlign.Center, fontSize = 18.sp,
-                        )
-                    }
-                }
-
                 if (calibrar && hayBrujula) {
                     Text(
-                        "La brújula necesita calibrarse: mueve el teléfono dibujando un 8 en el aire.",
+                        "La brújula necesita calibrarse: mueve el aparato dibujando un 8 en el aire.",
                         color = Color(0xFFFFCA28), fontSize = 15.sp, textAlign = TextAlign.Center,
                     )
                 }
@@ -149,11 +151,40 @@ fun PantallaBrujula(p: Punto, ubic: Location?, onVolver: () -> Unit) {
                     textAlign = TextAlign.Center,
                 )
                 if (p.nota.isNotBlank()) {
-                    Text(p.nota, fontSize = 17.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+                    Text(p.nota, fontSize = 17.sp, textAlign = TextAlign.Center)
                 }
-                Spacer(Modifier.weight(1f))
-                BotonGrande("🚶  Ruta a pie en Google Maps", Color(0xFF1E88E5)) { irAPieGoogleMaps(ctx, p) }
-                Spacer(Modifier.height(16.dp))
+            }
+
+            if (horizontal) {
+                Row(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dibujo(Modifier.fillMaxHeight().aspectRatio(1f))
+                    Spacer(Modifier.width(32.dp))
+                    Column(
+                        Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        textos()
+                        Spacer(Modifier.height(8.dp))
+                        BotonGrande("🚙  Ir en Waze", Color(0xFF00A3D9)) { irEnWaze(ctx, p) }
+                    }
+                }
+            } else {
+                Column(
+                    Modifier.fillMaxSize().padding(horizontal = 24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Spacer(Modifier.height(8.dp))
+                    textos()
+                    dibujo(Modifier.size(290.dp))
+                    Spacer(Modifier.weight(1f))
+                    BotonGrande("🚶  Ruta a pie en Google Maps", Color(0xFF1E88E5)) { irAPieGoogleMaps(ctx, p) }
+                    Spacer(Modifier.height(16.dp))
+                }
             }
         }
     }

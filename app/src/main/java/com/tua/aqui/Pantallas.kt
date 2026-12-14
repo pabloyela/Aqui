@@ -139,6 +139,8 @@ fun PantallaDetalle(
     onVerMapa: () -> Unit,
     onEditar: () -> Unit,
     onBorrar: () -> Unit,
+    textoEnviar: String,
+    onEnviar: () -> Unit,
 ) {
     val ctx = LocalContext.current
     var confirmarBorrar by remember { mutableStateOf(false) }
@@ -181,6 +183,7 @@ fun PantallaDetalle(
                 BotonGrande("🧭  Guiarme con la brújula", Color(0xFFFF7043), onBrujula)
                 BotonGrande("🚶  Ir a pie con Google Maps", Color(0xFF1E88E5)) { irAPieGoogleMaps(ctx, p) }
                 BotonGrande("🚙  Ir en Waze", Color(0xFF00A3D9)) { irEnWaze(ctx, p) }
+                BotonGrande(textoEnviar, Color(0xFF6A1B9A), onEnviar)
                 BotonGrande("🗺️  Ver en el mapa", Color(0xFF37474F), onVerMapa)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

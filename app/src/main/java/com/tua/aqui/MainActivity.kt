@@ -20,12 +20,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.maplibre.android.MapLibre
 
@@ -67,6 +70,7 @@ private sealed interface Pantalla {
     data object Lista : Pantalla
     data class Detalle(val id: Long) : Pantalla
     data class Brujula(val id: Long) : Pantalla
+    data object Ajustes : Pantalla
 }
 
 private val PERMISOS = arrayOf(
@@ -78,6 +82,9 @@ private val PERMISOS = arrayOf(
 private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () -> Unit) {
     val ctx = LocalContext.current
     val almacen = remember { Almacen(ctx.applicationContext) }
+    val enlace = remember { Enlace(ctx.applicationContext) }
+    val alcance = rememberCoroutineScope()
+    val avisos = remember { mutableStateListOf<Llegada>() }
 
     var permiso by remember { mutableStateOf(tienePermiso(ctx)) }
     val pedir = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
@@ -96,6 +103,40 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
     fun alMapa() { while (pila.size > 1) pila.removeAt(pila.lastIndex) }
 
     BackHandler(enabled = pila.size > 1) { volver() }
+
+    // ---------- Enlace teléfono–carro
+    suspend fun revisar() {
+        val llegadas = withContext(Dispatchers.IO) { enlace.recibir() }
+        for (l in llegadas) {
+            l.puntos.forEach { almacen.guardar(it, reemplazarCarro = true) }
+            avisos.add(l)
+        }
+    }
+
+    fun enviar(puntos: List<Punto>) {
+        if (!enlace.vinculado) {
+            Toast.makeText(ctx, "Primero conecta el teléfono y el carro", Toast.LENGTH_LONG).show()
+            ir(Pantalla.Ajustes)
+            return
+        }
+        val destino = enlace.rol.otro.etiqueta.lowercase()
+        alcance.launch {
+            val ok = withContext(Dispatchers.IO) { enlace.enviar(puntos) }
+            val msj = if (ok) {
+                if (puntos.size == 1) "Enviado al $destino" else "${puntos.size} puntos enviados al $destino"
+            } else "No se pudo enviar. ¿Hay internet?"
+            Toast.makeText(ctx, msj, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    // Mientras la app está a la vista, revisa cada 15 segundos.
+    LaunchedEffect(enlace.codigo) {
+        if (enlace.codigo == null) return@LaunchedEffect
+        while (true) {
+            if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) revisar()
+            delay(15_000)
+        }
+    }
 
     // Ubicación compartida desde WhatsApp, Google Maps, Waze o un mensaje
     LaunchedEffect(recibido) {
@@ -127,6 +168,7 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
             onLista = { ir(Pantalla.Lista) },
             onIrAlCarro = { id -> ir(Pantalla.Brujula(id)) },
             onPedirPermiso = { pedir.launch(PERMISOS) },
+            onAjustes = { ir(Pantalla.Ajustes) },
         )
 
         when (val actual = pila.last()) {
@@ -150,6 +192,8 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
                         onVerMapa = { enfocar = p; alMapa() },
                         onEditar = { dialogo = Dialogo(p.tipo, editar = p) },
                         onBorrar = { almacen.borrar(p.id); volver() },
+                        textoEnviar = "📲  Enviar al ${enlace.rol.otro.etiqueta.lowercase()}",
+                        onEnviar = { enviar(listOf(p)) },
                     )
                 }
             }
@@ -161,6 +205,35 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
                     PantallaBrujula(p = p, ubic = ubic, onVolver = { volver() })
                 }
             }
+            Pantalla.Ajustes -> PantallaEnlace(
+                enlace = enlace,
+                totalPuntos = almacen.puntos.size,
+                onVolver = { volver() },
+                onSincronizar = {
+                    if (almacen.puntos.isEmpty()) Toast.makeText(ctx, "No hay puntos que enviar", Toast.LENGTH_SHORT).show()
+                    else enviar(almacen.puntos.toList())
+                },
+                onRevisar = {
+                    alcance.launch {
+                        val antes = avisos.size
+                        revisar()
+                        if (avisos.size == antes) Toast.makeText(ctx, "No ha llegado nada nuevo", Toast.LENGTH_SHORT).show()
+                    }
+                },
+            )
+        }
+
+        // Aviso de puntos que llegaron del otro aparato
+        avisos.firstOrNull()?.let { l ->
+            AvisoLlegada(
+                llegada = l,
+                onWaze = { irEnWaze(ctx, l.puntos.last()); avisos.removeAt(0) },
+                onVer = {
+                    avisos.removeAt(0)
+                    if (l.puntos.size == 1) ir(Pantalla.Detalle(l.puntos[0].id)) else ir(Pantalla.Lista)
+                },
+                onCerrar = { avisos.removeAt(0) },
+            )
         }
 
         dialogo?.let { d ->
