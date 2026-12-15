@@ -46,6 +46,13 @@ class Enlace(context: Context) {
         private set
     var ultimaRevision by mutableStateOf(prefs.getLong("ultimaRevision", 0L))
         private set
+    var abrirWaze by mutableStateOf(prefs.getBoolean("abrirWaze", false))
+        private set
+
+    fun cambiarAbrirWaze(v: Boolean) {
+        abrirWaze = v
+        prefs.edit().putBoolean("abrirWaze", v).apply()
+    }
 
     val vinculado: Boolean get() = codigo != null
 

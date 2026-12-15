@@ -30,7 +30,12 @@ data class Punto(
     val precision: Float,
     val nota: String,
     val creado: Long,
+    /** Cuándo llegó desde el otro aparato (0 = creado aquí). */
+    val recibido: Long = 0L,
 ) {
+    /** Para ordenar la bandeja: lo último que llegó o se creó, primero. */
+    val reciente: Long get() = maxOf(creado, recibido)
+
     fun aJson(): JSONObject = JSONObject()
         .put("id", id)
         .put("tipo", tipo.name)
@@ -40,6 +45,7 @@ data class Punto(
         .put("precision", precision.toDouble())
         .put("nota", nota)
         .put("creado", creado)
+        .put("recibido", recibido)
 
     companion object {
         fun desdeJson(o: JSONObject) = Punto(
@@ -51,6 +57,7 @@ data class Punto(
             precision = o.optDouble("precision", 0.0).toFloat(),
             nota = o.optString("nota"),
             creado = o.optLong("creado", System.currentTimeMillis()),
+            recibido = o.optLong("recibido", 0L),
         )
     }
 }

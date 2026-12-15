@@ -19,6 +19,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -141,6 +142,24 @@ fun PantallaEnlace(
                         )
                         BotonGrande("🔄  Enviar todos mis puntos ($totalPuntos)", MaterialTheme.colorScheme.primary, onSincronizar)
                         BotonGrande("📥  Revisar si llegó algo", Color(0xFF37474F), onRevisar)
+                        if (enlace.rol == Rol.CARRO) {
+                            Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text("Abrir Waze al llegar un punto", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                        Text(
+                                            "Arranca la ruta sola, sin tocar nada. Funciona con Aquí abierto.",
+                                            fontSize = 13.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    Switch(checked = enlace.abrirWaze, onCheckedChange = { enlace.cambiarAbrirWaze(it) })
+                                }
+                            }
+                        }
                         BotonSecundario("Desvincular", Modifier.fillMaxWidth(), Color(0xFFEF9A9A)) { enlace.desvincular() }
                     }
 

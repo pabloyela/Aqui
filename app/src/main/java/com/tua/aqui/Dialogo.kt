@@ -16,6 +16,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -44,7 +45,14 @@ data class Dialogo(
 )
 
 @Composable
-fun DialogoGuardar(d: Dialogo, ubic: Location?, onCancelar: () -> Unit, onGuardar: (Punto) -> Unit) {
+fun DialogoGuardar(
+    d: Dialogo,
+    ubic: Location?,
+    /** Texto del botón para guardar y mandar al otro aparato; null si no hay enlace. */
+    textoEnviar: String?,
+    onCancelar: () -> Unit,
+    onGuardar: (Punto, Boolean) -> Unit,
+) {
     var tipo by remember { mutableStateOf(d.editar?.tipo ?: d.tipo) }
     var nombre by remember { mutableStateOf(d.editar?.nombre ?: d.nombre ?: nombrePorDefecto(d.tipo)) }
     var nota by remember { mutableStateOf(d.editar?.nota ?: "") }
@@ -114,25 +122,39 @@ fun DialogoGuardar(d: Dialogo, ubic: Location?, onCancelar: () -> Unit, onGuarda
             }
         },
         confirmButton = {
-            Button(
-                enabled = !usaGps || ubic != null,
-                onClick = {
-                    val ahora = System.currentTimeMillis()
-                    val nom = nombre.trim().ifBlank { "${tipo.etiqueta} ${fechaCorta(ahora)}" }
-                    val punto = when {
-                        d.editar != null -> d.editar.copy(tipo = tipo, nombre = nom, nota = nota.trim())
-                        d.fijo != null -> Punto(ahora, tipo, nom, d.fijo.first, d.fijo.second, 0f, nota.trim(), ahora)
-                        else -> {
-                            val u = ubic!!
-                            Punto(ahora, tipo, nom, u.latitude, u.longitude, u.accuracy, nota.trim(), ahora)
-                        }
+            val construir: () -> Punto = {
+                val ahora = System.currentTimeMillis()
+                val nom = nombre.trim().ifBlank { "${tipo.etiqueta} ${fechaCorta(ahora)}" }
+                when {
+                    d.editar != null -> d.editar.copy(tipo = tipo, nombre = nom, nota = nota.trim())
+                    d.fijo != null -> Punto(ahora, tipo, nom, d.fijo.first, d.fijo.second, 0f, nota.trim(), ahora)
+                    else -> {
+                        val u = ubic!!
+                        Punto(ahora, tipo, nom, u.latitude, u.longitude, u.accuracy, nota.trim(), ahora)
                     }
-                    onGuardar(punto)
-                },
-                modifier = Modifier.height(48.dp),
-            ) { Text("Guardar", fontSize = 16.sp) }
+                }
+            }
+            val listo = !usaGps || ubic != null
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (textoEnviar != null) {
+                    Button(
+                        enabled = listo,
+                        onClick = { onGuardar(construir(), true) },
+                        modifier = Modifier.height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF6A1B9A), contentColor = Color.White),
+                    ) { Text(textoEnviar, fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(onClick = onCancelar) { Text("Cancelar") }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        enabled = listo,
+                        onClick = { onGuardar(construir(), false) },
+                        modifier = Modifier.height(48.dp),
+                    ) { Text(if (textoEnviar != null) "Solo guardar" else "Guardar", fontSize = 16.sp) }
+                }
+            }
         },
-        dismissButton = { TextButton(onClick = onCancelar) { Text("Cancelar") } },
     )
 }
 

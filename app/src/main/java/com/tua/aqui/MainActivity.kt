@@ -97,19 +97,29 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
     val pila = remember { mutableStateListOf<Pantalla>(Pantalla.Mapa) }
     var dialogo by remember { mutableStateOf<Dialogo?>(null) }
     var enfocar by remember { mutableStateOf<Punto?>(null) }
+    var verMapaCarro by remember { mutableStateOf(false) }
+    val esCarro = enlace.rol == Rol.CARRO
 
     fun ir(p: Pantalla) { pila.add(p) }
     fun volver() { if (pila.size > 1) pila.removeAt(pila.lastIndex) }
     fun alMapa() { while (pila.size > 1) pila.removeAt(pila.lastIndex) }
 
-    BackHandler(enabled = pila.size > 1) { volver() }
+    BackHandler(enabled = pila.size > 1 || (esCarro && verMapaCarro)) {
+        if (pila.size > 1) volver() else verMapaCarro = false
+    }
 
     // ---------- Enlace teléfono–carro
     suspend fun revisar() {
         val llegadas = withContext(Dispatchers.IO) { enlace.recibir() }
+        val ahora = System.currentTimeMillis()
         for (l in llegadas) {
-            l.puntos.forEach { almacen.guardar(it, reemplazarCarro = true) }
-            avisos.add(l)
+            val pts = l.puntos.map { it.copy(recibido = ahora) }
+            pts.forEach { almacen.guardar(it, reemplazarCarro = true) }
+            avisos.add(l.copy(puntos = pts))
+        }
+        // En el carro, si está activada la opción, abre Waze con el último punto que llegó
+        if (enlace.rol == Rol.CARRO && enlace.abrirWaze) {
+            llegadas.lastOrNull()?.puntos?.lastOrNull()?.let { irEnWaze(ctx, it) }
         }
     }
 
@@ -170,6 +180,25 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
             onPedirPermiso = { pedir.launch(PERMISOS) },
             onAjustes = { ir(Pantalla.Ajustes) },
         )
+
+        // En el radio del carro, la pantalla principal es la bandeja; el mapa queda a un toque.
+        if (esCarro && pila.size == 1 && !verMapaCarro) {
+            PantallaBandeja(
+                puntos = almacen.puntos,
+                ubic = ubic,
+                vinculado = enlace.vinculado,
+                onMapa = { verMapaCarro = true },
+                onAjustes = { ir(Pantalla.Ajustes) },
+                onRevisar = {
+                    alcance.launch {
+                        val antes = avisos.size
+                        revisar()
+                        if (avisos.size == antes) Toast.makeText(ctx, "No ha llegado nada nuevo", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                onVer = { id -> ir(Pantalla.Detalle(id)) },
+            )
+        }
 
         when (val actual = pila.last()) {
             Pantalla.Mapa -> {}
@@ -240,10 +269,14 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
             DialogoGuardar(
                 d = d,
                 ubic = ubic,
+                textoEnviar = if (enlace.vinculado && d.editar == null) {
+                    "📲  Guardar y enviar al ${enlace.rol.otro.etiqueta.lowercase()}"
+                } else null,
                 onCancelar = { dialogo = null },
-                onGuardar = { punto ->
+                onGuardar = { punto, mandar ->
                     almacen.guardar(punto, reemplazarCarro = d.editar == null)
                     dialogo = null
+                    if (mandar) enviar(listOf(punto))
                 },
             )
         }
