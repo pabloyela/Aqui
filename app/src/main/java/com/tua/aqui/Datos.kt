@@ -63,7 +63,7 @@ data class Punto(
 }
 
 /** Guarda los puntos en un archivo JSON privado de la app. */
-class Almacen(context: Context) {
+class Almacen private constructor(context: Context) {
     val puntos = mutableStateListOf<Punto>()
     private val carpeta = context.filesDir
     private val archivo = File(carpeta, "puntos.json")
@@ -104,6 +104,14 @@ class Almacen(context: Context) {
     fun borrar(id: Long) {
         puntos.removeAll { it.id == id }
         escribir()
+    }
+
+    companion object {
+        private var unico: Almacen? = null
+
+        /** Uno solo para toda la app: con dos copias, una podría borrar los puntos de la otra. */
+        @Synchronized
+        fun de(context: Context): Almacen = unico ?: Almacen(context.applicationContext).also { unico = it }
     }
 }
 

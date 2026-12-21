@@ -48,6 +48,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        Puente.aLaVista = true
+    }
+
+    override fun onStop() {
+        super.onStop()
+        Puente.aLaVista = false
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (esUbicacion(intent)) recibido = intent
@@ -81,8 +91,8 @@ private val PERMISOS = arrayOf(
 @Composable
 private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () -> Unit) {
     val ctx = LocalContext.current
-    val almacen = remember { Almacen(ctx.applicationContext) }
-    val enlace = remember { Enlace(ctx.applicationContext) }
+    val almacen = remember { Almacen.de(ctx) }
+    val enlace = remember { Enlace.de(ctx) }
     val alcance = rememberCoroutineScope()
     val avisos = remember { mutableStateListOf<Llegada>() }
 
@@ -117,6 +127,7 @@ private fun App(lifecycle: Lifecycle, recibido: Intent?, onRecibidoAtendido: () 
             pts.forEach { almacen.guardar(it, reemplazarCarro = true) }
             avisos.add(l.copy(puntos = pts))
         }
+        Puente.avisar(ctx, llegadas)
         // En el carro, si está activada la opción, abre Waze con el último punto que llegó
         if (enlace.rol == Rol.CARRO && enlace.abrirWaze) {
             llegadas.lastOrNull()?.puntos?.lastOrNull()?.let { irEnWaze(ctx, it) }

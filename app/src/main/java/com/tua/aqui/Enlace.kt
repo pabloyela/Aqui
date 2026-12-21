@@ -35,7 +35,7 @@ data class Llegada(val origen: Rol, val puntos: List<Punto>)
  * Los puntos viajan cifrados: ntfy.sh solo ve texto ilegible, y guarda los mensajes
  * unas 12 horas, así que llegan aunque el otro aparato esté apagado al enviarlos.
  */
-class Enlace(context: Context) {
+class Enlace private constructor(context: Context) {
     private val prefs = context.getSharedPreferences("enlace", Context.MODE_PRIVATE)
 
     var codigo by mutableStateOf(prefs.getString("codigo", null))
@@ -113,6 +113,7 @@ class Enlace(context: Context) {
     }
 
     /** Trae lo que el otro aparato mandó desde la última revisión. */
+    @Synchronized
     fun recibir(): List<Llegada> {
         if (codigo == null) return emptyList()
         val desde = prefs.getString("ultimoId", null) ?: "12h"
@@ -183,6 +184,12 @@ class Enlace(context: Context) {
     }
 
     companion object {
+        private var unico: Enlace? = null
+
+        /** Uno solo para toda la app: lo comparten la pantalla y el aviso a Copiloto. */
+        @Synchronized
+        fun de(context: Context): Enlace = unico ?: Enlace(context.applicationContext).also { unico = it }
+
         const val SERVIDOR_POR_DEFECTO = "https://ntfy.sh"
         private const val LETRAS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789" // sin 0/O ni 1/I
 
