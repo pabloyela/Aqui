@@ -56,6 +56,19 @@ class Enlace private constructor(context: Context) {
 
     val vinculado: Boolean get() = codigo != null
 
+    /** Mensajes ya recibidos, para no avisar dos veces lo mismo. */
+    private val vistos: LinkedHashSet<String> =
+        LinkedHashSet((prefs.getString("vistos", null) ?: "").split(",").filter { it.isNotBlank() })
+
+    /** Puntos recibidos hace poco y cuándo. */
+    private val recientes: HashMap<String, Long> = HashMap<String, Long>().apply {
+        (prefs.getString("recientes", null) ?: "").split(";").forEach { e ->
+            val k = e.substringBeforeLast("=", "")
+            val t = e.substringAfterLast("=", "").toLongOrNull()
+            if (k.isNotEmpty() && t != null) put(k, t)
+        }
+    }
+
     private val miId: String = prefs.getString("miId", null)
         ?: UUID.randomUUID().toString().also { prefs.edit().putString("miId", it).apply() }
 
@@ -131,7 +144,10 @@ class Enlace private constructor(context: Context) {
                 lineas.forEach { linea ->
                     val m = try { JSONObject(linea) } catch (_: Exception) { return@forEach }
                     if (m.optString("event") != "message") return@forEach
-                    ultimo = m.optString("id").ifBlank { ultimo }
+                    val idMensaje = m.optString("id")
+                    ultimo = idMensaje.ifBlank { ultimo }
+                    // Un mismo mensaje puede volver a llegar: solo cuenta la primera vez
+                    if (idMensaje.isNotBlank() && !vistos.add(idMensaje)) return@forEach
                     val claro = descifrar(m.optString("message")) ?: return@forEach
                     val o = try { JSONObject(claro) } catch (_: Exception) { return@forEach }
                     if (o.optString("de") == miId) return@forEach // lo mandé yo
@@ -140,13 +156,23 @@ class Enlace private constructor(context: Context) {
                     val pts = (0 until arr.length()).mapNotNull {
                         try { Punto.desdeJson(arr.getJSONObject(it)) } catch (_: Exception) { null }
                     }
-                    if (pts.isNotEmpty()) llegadas.add(Llegada(origen, pts))
+                    // El mismo punto repetido en pocos minutos tampoco se vuelve a avisar
+                    val nuevos = pts.filter { p ->
+                        val k = "${p.id}|${p.lat}|${p.lng}"
+                        val antes = recientes[k]
+                        recientes[k] = System.currentTimeMillis()
+                        antes == null || System.currentTimeMillis() - antes > 10 * 60_000L
+                    }
+                    if (nuevos.isNotEmpty()) llegadas.add(Llegada(origen, nuevos))
                 }
             }
             con.disconnect()
             val ahora = System.currentTimeMillis()
             prefs.edit().apply {
                 ultimo?.let { putString("ultimoId", it) }
+                putString("vistos", vistos.toList().takeLast(200).joinToString(","))
+                putString("recientes", recientes.entries.filter { System.currentTimeMillis() - it.value < 10 * 60_000L }
+                    .joinToString(";") { it.key + "=" + it.value })
                 putLong("ultimaRevision", ahora)
             }.apply()
             ultimaRevision = ahora
